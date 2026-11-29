@@ -38,3 +38,8 @@ JAVA_HOME=<path-to-jdk17> mvn -Dtest=CandidateIndexServiceTest test
 - No incremental index update, no sharding, no off-heap storage.
 - The M8 plan (bid_log indexes/partition) is **not** implemented.
 - This is a reproduction + incremental work, not original authorship of the upstream system.
+
+## My notes
+
+`my-notes/` contains my reproduction summary, study notes and Q&A records (my own questions and
+the discussion answers). It is isolated from the upstream code.
