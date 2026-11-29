@@ -109,6 +109,11 @@ logging:
     console: "%d{HH:mm:ss.SSS} %-5level [%thread] %logger{36} - %msg%n"
 
 rtb:
+  # ===== 检索模式（M2 最小版）=====
+  # sql = M1 基线（默认，走 ad JOIN ad_target）；
+  # bitset = 内存倒排索引 + BitSet 求交（M2 计划的最小实现）
+  retrieval:
+    mode: sql
   # ===== M5 超时与熔断配置 =====
   # 整条链路总超时预算（ms）：SLA 闸门，超过即放弃后续候选走兜底
   # M9 去线程池后，各依赖的超时不再由这里控制，而是下沉到驱动/SQL 层：

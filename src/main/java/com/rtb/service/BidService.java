@@ -3,6 +3,7 @@ package com.rtb.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rtb.entity.Ad;
 import com.rtb.mapper.AdMapper;
+import com.rtb.m2.CandidateIndexService;
 import com.rtb.service.BudgetService;
 import com.rtb.dto.BidEvent;
 import com.rtb.mq.BidEventPublisher;
@@ -62,6 +63,8 @@ public class BidService {
     private final BidDetailBuffer bidDetailBuffer;
     /** M9：「预算耗尽」状态回写缓冲（本地有界队列 + 后台批量 UPDATE） */
     private final ExhaustedBuffer exhaustedBuffer;
+    /** M2（最小版）：内存倒排索引；rtb.retrieval.mode=bitset 时启用 */
+    private final CandidateIndexService candidateIndexService;
 
     /** 二价最小加价单位（元）。默认 1 分，可通过 rtb.min-increment 覆盖 */
     @Value("${rtb.min-increment:0.01}")
@@ -105,6 +108,7 @@ public class BidService {
                       BidEventPublisher bidEventPublisher,
                       BidDetailBuffer bidDetailBuffer,
                       ExhaustedBuffer exhaustedBuffer,
+                      CandidateIndexService candidateIndexService,
                       @Qualifier("dbBreakerGate") BreakerGate dbBreaker,
                       @Qualifier("redisBreakerGate") BreakerGate redisBreaker) {
         this.adMapper = adMapper;
@@ -114,6 +118,7 @@ public class BidService {
         this.bidEventPublisher = bidEventPublisher;
         this.bidDetailBuffer = bidDetailBuffer;
         this.exhaustedBuffer = exhaustedBuffer;
+        this.candidateIndexService = candidateIndexService;
         this.dbBreaker = dbBreaker;
         this.redisBreaker = redisBreaker;
         seedFallbackAd();
@@ -352,14 +357,24 @@ public class BidService {
      * @return 候选列表；任一失败（熔断/超时/异常）返回 null，由调用方走兜底
      */
     private List<Ad> retrieveCandidates(BidRequest req) {
+        String ageBucket = TargetingMapper.resolveAgeBucket(req.getAge(), req.getAgeBucket());
+        String gender = TargetingMapper.toGender(req.getGender());
+        // M2（最小版）：显式开启 bitset 时走内存倒排索引；失败回退到 SQL
+        if (candidateIndexService.isEnabled()) {
+            try {
+                return candidateIndexService.findCandidates(
+                        req.getRegion(), ageBucket, gender, req.getCategoryCode());
+            } catch (Exception e) {
+                log.warn("M2 BitSet 检索失败，回退 SQL: {}", e.getMessage());
+            }
+        }
         try {
-            // 熔断门在外、SQL 在内：门测到的是这次 DB 调用的真实 RT，
-            // 慢调用比例可直接捕捉「DB 变慢」，无需手工计时上报。
+            // 熔断门在外、SQL 在内：门测到的是这次 DB 调用的真实 RT。
             // 超时由 SQL hint(800ms) + MyBatis timeout(1s) 兜住。
             return dbBreaker.call(() -> adMapper.findCandidates(
                     req.getRegion(),
-                    TargetingMapper.resolveAgeBucket(req.getAge(), req.getAgeBucket()),
-                    TargetingMapper.toGender(req.getGender()),
+                    ageBucket,
+                    gender,
                     req.getCategoryCode()));
         } catch (BreakerOpenException e) {
             // 熔断未放行：短路，本次未触达 DB

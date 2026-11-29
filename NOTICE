@@ -1,0 +1,18 @@
+NOTICE
+======
+
+This repository is a fork of:
+
+  rtb-bidding-engine
+  Copyright (c) 2026 Dzq-corder
+  https://github.com/Dzq-corder/rtb-bidding-engine
+  Licensed under the MIT License (see LICENSE).
+
+Modifications in this fork:
+
+  - reproduction notes / benchmark results (where present)
+  - M2 minimal implementation: in-memory inverted index + BitSet candidate retrieval,
+    with unit tests and an optional `rtb.retrieval.mode=bitset` switch.
+
+The original copyright and license notice are retained as required by the MIT License.
+This fork does not claim original authorship of the upstream project.
